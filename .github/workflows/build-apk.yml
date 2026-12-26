@@ -31,6 +31,7 @@ jobs:
           if [ ! -d "android" ]; then
             npx cap add android
           fi
+          npx --yes @capacitor/assets generate --android
           node scripts/configure-android.js
           npx cap sync android
 

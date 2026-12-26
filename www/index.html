@@ -545,7 +545,13 @@ const svg=(n,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="n
 const gear=(s,fill='currentColor')=>{let d='';for(let k=0;k<48;k++){const a=k*Math.PI*2/48,r=(k%6<3)?10:7.6;d+=(k?'L':'M')+(12+r*Math.cos(a)).toFixed(2)+' '+(12+r*Math.sin(a)).toFixed(2)}d+='Z M12 9.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6Z';return `<svg width="${s}" height="${s}" viewBox="0 0 24 24"><path d="${d}" fill="${fill}" fill-rule="evenodd"/></svg>`};
 const DOTS='<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>';
 
-const APP_VERSION='1.0.0';
+const APP_VERSION='1.0.1';
+const UPDATE_URL='https://prashantwavare9192.github.io/mixy-ai/www/';
+const WHATS_NEW=[
+  'In-app camera capture — no more app reloads when taking photos',
+  'Automatic “What’s New” popup whenever an update arrives',
+  'Check for updates button inside Settings › About'
+];
 const FEEDBACK_EMAIL='wavareprashant832@gmail.com';
 const EJS={service:'service_exm1paw',template:'template_1opb34m',key:'W4Ft1Q8-B69PzGoms'};
 const FIREBASE_CONFIG={
@@ -2631,6 +2637,11 @@ function tabAbout(){return `
   <div class="group glass pad" style="text-align:center">
     <small class="block" style="font-size:13px;color:var(--text);font-weight:700">Developed by Prashant</small>
     <small class="hint">Powered by the Mixy Engine architecture · Designed for clarity &amp; speed</small>
+  </div>
+  <div class="gt">UPDATES</div>
+  <div class="group glass">
+    <button class="row" data-act="checkUpdates"><span class="grow">Check for updates</span><small id="updStatus">v${APP_VERSION}</small></button>
+    <button class="row" data-act="showWhatsNew"><span class="grow">What’s new in v${APP_VERSION}</span><span class="chev">›</span></button>
   </div>`}
 const TABS={theme:tabTheme,fluct:tabFluct,api:tabAPI,builtin:tabBuiltin,liquid:tabLiquid,composer:tabComposer,persona:tabPersona,memory:tabMemory,voice:tabVoice,chat:tabChat,privacy:tabPrivacy,extras:tabExtras,data:tabData,help:tabHelp,feedback:tabFeedback,about:tabAbout};
 
@@ -3397,6 +3408,18 @@ handle = function(a, el) {
     MixyNative.notify('Mixy AI', 'Notifications are working on your phone!');
     return;
   }
+  if (a === 'showWhatsNew') {
+    showWhatsNew(false);
+    return;
+  }
+  if (a === 'checkUpdates') {
+    checkForUpdates(false);
+    return;
+  }
+  if (a === 'reloadUpdate') {
+    location.reload();
+    return;
+  }
   return _origHandle(a, el);
 };
 
@@ -3406,11 +3429,64 @@ tabExtras = function() {
   return _origTabExtras() + (MixyNative.isNative() ? '<div class="gt">ANDROID APP</div><div class="group glass"><button class="row" data-act="testNotif"><span class="grow">Test phone notification</span><span class="chev">›</span></button></div>' : '');
 };
 
-// Initialize native plugins after boot
+/* ================= In-app "What's New" & Live Update Checker ================= */
+function showWhatsNew(autoMark = false) {
+  const list = (typeof WHATS_NEW !== 'undefined' && Array.isArray(WHATS_NEW) && WHATS_NEW.length)
+    ? WHATS_NEW.map(x => `<li style="margin:6px 0">${esc(x)}</li>`).join('')
+    : '<li style="margin:6px 0">Performance improvements and bug fixes.</li>';
+  openSheet(`Mixy AI Updated · v${APP_VERSION}`, `
+    <p class="para" style="margin-top:0">Here’s what’s new in this update:</p>
+    <ul style="padding-left:20px;margin:6px 0 14px;font-size:14px;line-height:1.5">${list}</ul>
+    <button class="btn primary" data-act="closeSheet">Got it</button>`);
+  if (autoMark) {
+    try { localStorage.setItem('mixy_seen_version', APP_VERSION); } catch {}
+  }
+}
+
+async function checkForUpdates(silent = false) {
+  const st = $('#updStatus');
+  if (st) st.textContent = 'Checking…';
+  try {
+    const res = await fetch(UPDATE_URL + '?_=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const html = await res.text();
+    const m = html.match(/const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]/);
+    const latest = m ? m[1] : null;
+    if (latest && latest !== APP_VERSION) {
+      if (st) st.textContent = 'v' + latest + ' available!';
+      openSheet('Update available', `
+        <p class="para">A new version of Mixy AI (<b>v${esc(latest)}</b>) is ready. You are on <b>v${esc(APP_VERSION)}</b>.</p>
+        <button class="btn primary" data-act="reloadUpdate">Refresh now</button>
+        <button class="btn" data-act="closeSheet">Later</button>`);
+    } else {
+      if (st) st.textContent = 'Up to date (v' + APP_VERSION + ')';
+      if (!silent) toast('Mixy AI is up to date (v' + APP_VERSION + ')');
+    }
+  } catch (e) {
+    if (st) st.textContent = 'v' + APP_VERSION;
+    if (!silent) toast('Could not check for updates right now');
+  }
+}
+
+// Show "What's New" once per new version after splash & lock screen clear
+function maybeShowWhatsNew() {
+  let seen = null;
+  try { seen = localStorage.getItem('mixy_seen_version'); } catch {}
+  if (seen === APP_VERSION) return;
+  const lay = $('#lockLayer');
+  if (lay && !lay.classList.contains('hidden')) {
+    setTimeout(maybeShowWhatsNew, 1200);
+    return;
+  }
+  showWhatsNew(true);
+}
+
+// Initialize native plugins & update check after boot
 setTimeout(() => {
   MixyNative.initShareReceiver();
   if (MixyNative.isNative()) MixyNative.initNotifications();
-}, 1400);
+  maybeShowWhatsNew();
+}, 2100);
 
 </script>
 </body>

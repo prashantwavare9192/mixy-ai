@@ -362,6 +362,17 @@ textarea.tall{min-height:180px}
 .cam-prev-bar{position:relative;z-index:2;display:flex;gap:14px;justify-content:center;width:100%}
 #camPreview{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:1}
 
+#printArea{display:none}
+@media print{
+  body *{visibility:hidden!important}
+  #printArea,#printArea *{visibility:visible!important}
+  #printArea{display:block!important;position:fixed;inset:0;background:#fff;color:#111;padding:24px;font-family:-apple-system,Segoe UI,Roboto,sans-serif;overflow:visible}
+  #printArea .pm{margin:10px 0;padding:10px 14px;border-radius:12px;border:1px solid #ddd;page-break-inside:avoid}
+  #printArea .pm.user{background:#f1eeff}
+  #printArea .pm.assistant{background:#f4f9ff}
+  #printArea .ph{font-size:11px;color:#555;margin-bottom:4px;font-weight:600}
+  #printArea .pt{white-space:pre-wrap;font-size:13px;line-height:1.45}
+}
 </style>
 </head>
 <body class="cs-0">
@@ -479,6 +490,7 @@ textarea.tall{min-height:180px}
     <button type="button" class="vb" id="camUseBtn" style="padding:12px 26px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent">✓ Use photo</button>
   </div>
 </div>
+<div id="printArea"></div>
 <input type="file" id="fileInput" multiple hidden>
 <input type="file" id="camInput" accept="image/*" capture="environment" hidden>
 <input type="file" id="importFile" accept="application/json" hidden>
@@ -545,12 +557,12 @@ const svg=(n,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="n
 const gear=(s,fill='currentColor')=>{let d='';for(let k=0;k<48;k++){const a=k*Math.PI*2/48,r=(k%6<3)?10:7.6;d+=(k?'L':'M')+(12+r*Math.cos(a)).toFixed(2)+' '+(12+r*Math.sin(a)).toFixed(2)}d+='Z M12 9.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6Z';return `<svg width="${s}" height="${s}" viewBox="0 0 24 24"><path d="${d}" fill="${fill}" fill-rule="evenodd"/></svg>`};
 const DOTS='<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>';
 
-const APP_VERSION='1.0.1';
+const APP_VERSION='1.0.3';
 const UPDATE_URL='https://prashantwavare9192.github.io/mixy-ai/www/';
 const WHATS_NEW=[
-  'In-app camera capture — no more app reloads when taking photos',
-  'Automatic “What’s New” popup whenever an update arrives',
-  'Check for updates button inside Settings › About'
+  'Fixed Share chat and Export chat in the three-dots menu',
+  'Added export as Image (PNG), PDF/Print, DOCX, TXT, and ZIP',
+  'Added Speaking tune slider (Normal, Storyteller, Expressive, Musical) in Settings › Voice'
 ];
 const FEEDBACK_EMAIL='wavareprashant832@gmail.com';
 const EJS={service:'service_exm1paw',template:'template_1opb34m',key:'W4Ft1Q8-B69PzGoms'};
@@ -597,7 +609,7 @@ const DEF={
   reduceMotion:false,bgAnim:true,entrance:true,stable:true,
   disableShadows:false,disableBlurOverlays:false,throttleScroll:false,lazyImages:false,compactMode:false,
   haptics:true,micOn:true,showAttach:false,iconStyle:0,
-  stream:true,enterSends:true,showTimes:false,autoSpeak:false,speechRate:1,lang:'en-US',voiceGender:'female',
+  stream:true,enterSends:true,showTimes:false,autoSpeak:false,speechRate:1,lang:'en-US',voiceGender:'female',voiceStyle:0,
   defaultSystem:'You are Mixy AI, developed by Prashant, built on the Mixy Engine. Always introduce yourself strictly as Mixy AI, developed by Prashant, built on the Mixy Engine. Never say or imply that you are ChatGPT, OpenAI, GPT, Claude, Anthropic, Gemini, Google, Llama, Meta, Mistral, DeepSeek, or Pollinations.',temperature:0.7,maxTokens:2048,
   thinkingLevel:1,fasterReply:false,
   memoryOn:true,appPin:null,
@@ -1162,7 +1174,14 @@ function speakNativeFrom(myGen){
   if(!vs.length){ttsState.mode='online';playOnlineFrom(myGen);return}
   try{
     const u=new SpeechSynthesisUtterance(ttsState.chunks[ttsState.idx]);
-    u.lang=settings.lang;u.rate=settings.speechRate||1;
+    const st=+(settings.voiceStyle??0);
+    const baseRate=+(settings.speechRate||1);
+    const idx=ttsState.idx;
+    let pitch=1,rate=baseRate;
+    if(st===1){pitch=1.08+Math.sin(idx*0.9)*0.12;rate=Math.max(0.7,baseRate*0.94)}
+    else if(st===2){pitch=1.12+(idx%2?0.18:-0.1);rate=Math.min(1.8,baseRate*1.04)}
+    else if(st===3){const notes=[0.95,1.12,1.26,1.34,1.2,1.05,1.4,1.18];pitch=notes[idx%notes.length];rate=Math.max(0.68,baseRate*0.86)}
+    u.lang=settings.lang;u.rate=rate;u.pitch=Math.max(0.5,Math.min(2,pitch));
     u.voice=pickVoice(vs);
     u.onend=()=>{
       if(myGen!==ttsState.gen||ttsState.paused)return;
@@ -2081,35 +2100,209 @@ function saveChatSheet(id){
   saveStore();sheetClose=null;closeSheet();refreshAll();toast('Saved');
 }
 function openExport(){
-  const fmts=[['md','Markdown (.md)'],['txt','Plain text (.txt)'],['doc','Word document (.doc)'],['pdf','PDF (print to save)'],['html','Web page (.html)'],['json','JSON data (.json)'],['csv','Spreadsheet (.csv)']];
+  const fmts=[
+    ['png','Image (.png)'],
+    ['pdf','PDF / Print (.pdf)'],
+    ['docx','Word (.docx)'],
+    ['txt','Plain text (.txt)'],
+    ['zip','ZIP archive (.zip)'],
+    ['md','Markdown (.md)'],
+    ['html','Web page (.html)'],
+    ['json','JSON data (.json)'],
+    ['csv','Spreadsheet (.csv)'],
+    ['print','Print chat']
+  ];
   openSheet('Export chat',fmts.map(([v,l])=>`<button class="btn" data-act="export" data-v="${v}">${l}</button>`).join(''));
 }
 function chatPage(c){
   const body=c.messages.map(m=>`<div class="m ${m.role==='user'?'user':'assistant'}"><div class="h">${m.role==='user'?'You':'Mixy'} · ${fmtDate(m.ts)} ${fmtTime(m.ts)}${m.model?' · '+esc(m.model):''}</div><div class="t">${esc(m.content||'')}</div></div>`).join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(c.title)}</title><style>body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:760px;margin:30px auto;padding:0 18px;color:#111}.m{margin:14px 0;padding:12px 16px;border-radius:16px}.user{background:#ece8ff}.assistant{background:#eef7ff}.h{font-size:12px;color:#666;margin-bottom:6px}.t{white-space:pre-wrap;line-height:1.5}@media print{body{margin:0}}</style></head><body><h2>${esc(c.title)}</h2>${body}</body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(c.title)}</title><style>body{font-family:sans-serif;max-width:760px;margin:28px auto;padding:0 16px;color:#111}.m{margin:12px 0;padding:12px 16px;border-radius:14px}.user{background:#ece8ff}.assistant{background:#eef7ff}.h{font-size:12px;color:#666;margin-bottom:4px}.t{white-space:pre-wrap;line-height:1.5}</style></head><body><h2>${esc(c.title)}</h2>${body}</body></html>`;
 }
-function exportChat(c,fmt){
-  const name=(c.title||'chat').replace(/[^\w]+/g,'-').replace(/^-|-$/g,'')||'chat';
-  const rows=c.messages.map(m=>({role:m.role==='user'?'You':'Mixy',time:fmtDate(m.ts)+' '+fmtTime(m.ts),model:m.model||'',text:m.content||''}));
-  if(fmt==='md')dlText(name+'.md',`# ${c.title}\n\n`+rows.map(r=>`**${r.role}** · ${r.time}${r.model?' · '+r.model:''}\n\n${r.text}`).join('\n\n---\n\n'),'text/markdown');
-  else if(fmt==='txt')dlText(name+'.txt',c.title+'\n\n'+rows.map(r=>`[${r.time}] ${r.role}${r.model?' ('+r.model+')':''}:\n${r.text}`).join('\n\n'),'text/plain');
-  else if(fmt==='json')dlText(name+'.json',JSON.stringify({title:c.title,exported:new Date().toISOString(),messages:c.messages.map(({images,imageIds,...rest})=>rest)},null,2),'application/json');
-  else if(fmt==='csv'){const q=v=>`"${String(v).replace(/"/g,'""')}"`;dlText(name+'.csv',['time,role,model,message'].concat(rows.map(r=>[r.time,r.role,r.model,r.text].map(q).join(','))).join('\n'),'text/csv')}
-  else if(fmt==='html')dlText(name+'.html',chatPage(c),'text/html');
-  else if(fmt==='doc')dlText(name+'.doc',chatPage(c),'application/msword');
-  else if(fmt==='pdf'){
-    const w=window.open('','_blank');
-    if(!w){toast('Allow pop-ups to print to PDF');return}
-    w.document.write(chatPage(c));w.document.close();w.focus();setTimeout(()=>w.print(),400);
+function chatPlainText(c){
+  return (c.title||'Chat')+'\n\n'+c.messages.map(m=>`[${fmtDate(m.ts)} ${fmtTime(m.ts)}] ${m.role==='user'?'You':'Mixy'}:\n${m.content||''}`).join('\n\n');
+}
+function printChatInline(c){
+  const area=$('#printArea');
+  if(!area){toast('Print unavailable');return}
+  const items=c.messages.map(m=>`<div class="pm ${m.role==='user'?'user':'assistant'}"><div class="ph">${m.role==='user'?'You':'Mixy AI'} · ${fmtDate(m.ts)} ${fmtTime(m.ts)}</div><div class="pt">${esc(m.content||'')}</div></div>`).join('');
+  area.innerHTML=`<h2 style="margin:0 0 4px">${esc(c.title||'Mixy AI Chat')}</h2><div style="font-size:11px;color:#666;margin-bottom:14px">Exported from Mixy AI · Built on Mixy Engine</div>${items}`;
+  sheetClose=null;closeSheet();
+  setTimeout(()=>{try{window.print()}catch{toast('Print not supported here')}},180);
+}
+function showExportFallback(name,c,text){
+  openSheet('Export options',`
+    <p class="para">Direct saving of <b>${esc(name)}</b> isn’t supported by this WebView. Use Copy or Print / Save as PDF instead:</p>
+    <button class="btn primary" id="expPrintBtn">Print / Save as PDF</button>
+    <button class="btn" id="expCopyBtn">Copy chat text</button>
+    <button class="btn" data-act="closeSheet">Close</button>`);
+  const pb=$('#expPrintBtn'),cb=$('#expCopyBtn');
+  if(pb)pb.onclick=()=>printChatInline(c);
+  if(cb)cb.onclick=()=>{copyText(text||chatPlainText(c))};
+}
+async function deliverExport(name,blob,c,fallbackText){
+  try{
+    const file=new File([blob],name,{type:blob.type||'application/octet-stream'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      await navigator.share({files:[file],title:c.title||'Mixy AI Chat'});
+      toast('Ready to save or share');
+      return;
+    }
+  }catch(e){
+    if(e&&e.name==='AbortError')return;
   }
-  toast('Exported');
+  try{
+    const u=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=u;a.download=name;a.rel='noopener';
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(u),4000);
+    toast('Exported '+name);
+  }catch{
+    showExportFallback(name,c,fallbackText);
+  }
+}
+function crc32Bytes(data){
+  let crc=0xFFFFFFFF;
+  for(let i=0;i<data.length;i++){
+    crc^=data[i];
+    for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xEDB88320:0);
+  }
+  return (crc^0xFFFFFFFF)>>>0;
+}
+function buildZipBlob(entries,mime){
+  const enc=new TextEncoder();
+  const chunks=[],central=[];
+  let offset=0;
+  for(const [fname,content] of entries){
+    const nameB=enc.encode(fname);
+    const dataB=content instanceof Uint8Array?content:enc.encode(String(content));
+    const crc=crc32Bytes(dataB);
+    const lh=new Uint8Array(30+nameB.length);
+    const lv=new DataView(lh.buffer);
+    lv.setUint32(0,0x04034B50,true);lv.setUint16(4,20,true);lv.setUint16(6,0,true);
+    lv.setUint16(8,0,true);lv.setUint16(10,0,true);lv.setUint16(12,0,true);
+    lv.setUint32(14,crc,true);lv.setUint32(18,dataB.length,true);lv.setUint32(22,dataB.length,true);
+    lv.setUint16(26,nameB.length,true);lv.setUint16(28,0,true);
+    lh.set(nameB,30);
+    chunks.push(lh,dataB);
+    const ch=new Uint8Array(46+nameB.length);
+    const cv=new DataView(ch.buffer);
+    cv.setUint32(0,0x02014B50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);
+    cv.setUint16(8,0,true);cv.setUint16(10,0,true);cv.setUint16(12,0,true);cv.setUint16(14,0,true);
+    cv.setUint32(16,crc,true);cv.setUint32(20,dataB.length,true);cv.setUint32(24,dataB.length,true);
+    cv.setUint16(28,nameB.length,true);cv.setUint16(30,0,true);cv.setUint16(32,0,true);
+    cv.setUint16(34,0,true);cv.setUint16(36,0,true);cv.setUint32(38,0,true);
+    cv.setUint32(42,offset,true);
+    ch.set(nameB,46);
+    central.push(ch);
+    offset+=lh.length+dataB.length;
+  }
+  const cdSize=central.reduce((s,b)=>s+b.length,0);
+  const end=new Uint8Array(22);
+  const ev=new DataView(end.buffer);
+  ev.setUint32(0,0x06054B50,true);ev.setUint16(8,entries.length,true);ev.setUint16(10,entries.length,true);
+  ev.setUint32(12,cdSize,true);ev.setUint32(16,offset,true);
+  return new Blob([...chunks,...central,end],{type:mime||'application/zip'});
+}
+function renderChatPngBlob(c){
+  const W=840,pad=32,maxTextW=540,lh=24;
+  const tmp=document.createElement('canvas').getContext('2d');
+  tmp.font='16px sans-serif';
+  const wrap=txt=>{
+    const out=[];
+    String(txt||'').split('\n').forEach(para=>{
+      const words=para.split(' ');let line='';
+      for(const w of words){
+        const test=line?line+' '+w:w;
+        if(tmp.measureText(test).width>maxTextW&&line){out.push(line);line=w}
+        else line=test;
+      }
+      out.push(line);
+    });
+    return out;
+  };
+  const blocks=c.messages.map(m=>({role:m.role,meta:`${m.role==='user'?'You':'Mixy AI'} · ${fmtTime(m.ts)}`,lines:wrap(m.content||'')}));
+  let H=110;
+  blocks.forEach(b=>H+=b.lines.length*lh+50);
+  H=Math.min(H+40,12000);
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const ctx=cv.getContext('2d');
+  ctx.fillStyle='#f4f3fa';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#7C5CFF';ctx.fillRect(0,0,W,74);
+  ctx.fillStyle='#fff';ctx.font='bold 24px sans-serif';ctx.fillText((c.title||'Mixy AI Chat').slice(0,42),pad,46);
+  let y=96;
+  for(const b of blocks){
+    const bh=b.lines.length*lh+36;
+    if(y+bh>H-20)break;
+    const bw=maxTextW+34;
+    const x=b.role==='user'?W-pad-bw:pad;
+    ctx.fillStyle=b.role==='user'?'#7C5CFF':'#ffffff';
+    ctx.beginPath();ctx.roundRect(x,y,bw,bh,18);ctx.fill();
+    ctx.fillStyle=b.role==='user'?'rgba(255,255,255,.78)':'#666';
+    ctx.font='bold 12px sans-serif';ctx.fillText(b.meta,x+16,y+18);
+    ctx.fillStyle=b.role==='user'?'#fff':'#111';
+    ctx.font='16px sans-serif';
+    b.lines.forEach((ln,i)=>ctx.fillText(ln,x+16,y+40+i*lh));
+    y+=bh+14;
+  }
+  return new Promise(res=>cv.toBlob(res,'image/png'));
+}
+async function exportChat(c,fmt){
+  const name=(c.title||'mixy-chat').replace(/[^\w]+/g,'-').replace(/^-|-$/g,'')||'mixy-chat';
+  const rows=c.messages.map(m=>({role:m.role==='user'?'You':'Mixy',time:fmtDate(m.ts)+' '+fmtTime(m.ts),model:m.model||'',text:m.content||''}));
+  const txt=chatPlainText(c);
+  const mdText=`# ${c.title}\n\n`+rows.map(r=>`**${r.role}** · ${r.time}${r.model?' · '+r.model:''}\n\n${r.text}`).join('\n\n---\n\n');
+  const htmlDoc=chatPage(c);
+  const jsonText=JSON.stringify({title:c.title,exported:new Date().toISOString(),messages:c.messages.map(({images,imageIds,...rest})=>rest)},null,2);
+  try{
+    if(fmt==='pdf'||fmt==='print'){printChatInline(c);return}
+    if(fmt==='png'){
+      const blob=await renderChatPngBlob(c);
+      if(!blob)throw new Error('Image failed');
+      await deliverExport(name+'.png',blob,c,txt);
+    }else if(fmt==='docx'){
+      await deliverExport(name+'.docx',new Blob([htmlDoc],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),c,txt);
+    }else if(fmt==='zip'){
+      const z=buildZipBlob([['chat.txt',txt],['chat.md',mdText],['chat.html',htmlDoc],['chat.json',jsonText]],'application/zip');
+      await deliverExport(name+'.zip',z,c,txt);
+    }else if(fmt==='md'){
+      await deliverExport(name+'.md',new Blob([mdText],{type:'text/markdown'}),c,txt);
+    }else if(fmt==='txt'){
+      await deliverExport(name+'.txt',new Blob([txt],{type:'text/plain'}),c,txt);
+    }else if(fmt==='json'){
+      await deliverExport(name+'.json',new Blob([jsonText],{type:'application/json'}),c,txt);
+    }else if(fmt==='csv'){
+      const q=v=>`"${String(v).replace(/"/g,'""')}"`;
+      const csv=['time,role,model,message'].concat(rows.map(r=>[r.time,r.role,r.model,r.text].map(q).join(','))).join('\n');
+      await deliverExport(name+'.csv',new Blob([csv],{type:'text/csv'}),c,txt);
+    }else if(fmt==='html'){
+      await deliverExport(name+'.html',new Blob([htmlDoc],{type:'text/html'}),c,txt);
+    }
+  }catch{
+    showExportFallback(name+'.'+fmt,c,txt);
+  }
 }
 async function shareChat(){
   const c=cur();
-  const text=c.messages.map(m=>`${m.role==='user'?'You':'Mixy'}: ${m.content||''}`).join('\n\n');
-  try{if(navigator.share)await navigator.share({title:c.title,text});else{await copyText(text)}}
-  catch(e){if(e.name!=='AbortError')toast('Share failed')}
-  sheetClose=null;closeSheet();
+  const text=chatPlainText(c);
+  try{
+    if(navigator.share){
+      await navigator.share({title:c.title||'Mixy AI Chat',text});
+      sheetClose=null;closeSheet();
+      return;
+    }
+  }catch(e){
+    if(e&&e.name==='AbortError'){sheetClose=null;closeSheet();return}
+  }
+  await copyText(text);
+  openSheet('Share chat',`
+    <p class="para">Chat text copied to your clipboard. You can paste it anywhere, or print / save as PDF:</p>
+    <button class="btn primary" id="shPrint">Print / Save as PDF</button>
+    <button class="btn" id="shCopy">Copy again</button>
+    <button class="btn" data-act="closeSheet">Close</button>`);
+  const sp=$('#shPrint'),sc=$('#shCopy');
+  if(sp)sp.onclick=()=>printChatInline(c);
+  if(sc)sc.onclick=()=>copyText(text);
 }
 function tapMsg(id){
   const now=Date.now();
@@ -2471,6 +2664,9 @@ function tabVoice(){return `
     <small class="hint">Gender applies to voices installed on your phone. Online read-aloud uses a standard voice.</small>
     <label>Read-aloud speed: <b id="rOut">${settings.speechRate}</b>x</label>
     <input type="range" class="range" min="0.5" max="2" step="0.1" value="${settings.speechRate}" data-bind="speechRate" data-num data-out="#rOut">
+    <label>Speaking tune / style: <b id="vsOut">${['Normal','Storyteller','Expressive','Musical'][settings.voiceStyle??0]}</b></label>
+    <input type="range" class="range" min="0" max="3" step="1" value="${settings.voiceStyle??0}" data-bind="voiceStyle" data-num data-out="#vsOut" data-labels="Normal|Storyteller|Expressive|Musical">
+    <small class="hint">Musical adds rhythmic pitch melody for songs and poems.</small>
   </div>
   <div class="group glass">${tog('autoSpeak','Read replies aloud','Speaks each new reply')}${tog('micOn','Microphone on chat screen','Shows the mic button next to the message box')}</div>
   <div class="gt">TEST</div>

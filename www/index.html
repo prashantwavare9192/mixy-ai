@@ -1143,10 +1143,11 @@ function chunkText(t,max=140){
 function playOnlineFrom(myGen){
   if(myGen!==ttsState.gen||!ttsState.active||ttsState.paused)return;
   if(ttsState.idx>=ttsState.chunks.length){stopSpeak();return}
-  const tl=settings.lang.split('-')[0];
+  const tl=(settings.lang||'en-US').split(/[-_]/)[0];
   const chunk=ttsState.chunks[ttsState.idx];
   const a=new Audio('https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl='+encodeURIComponent(tl)+'&q='+encodeURIComponent(chunk));
-  a.playbackRate=settings.speechRate||1;
+  a.referrerPolicy='no-referrer';
+  a.playbackRate=Math.max(0.5,Math.min(2,+(settings.speechRate||1)));
   a.onended=()=>{
     if(myGen!==ttsState.gen||ttsState.paused)return;
     ttsState.idx++;
@@ -1155,7 +1156,7 @@ function playOnlineFrom(myGen){
   a.onerror=()=>{
     if(myGen!==ttsState.gen)return;
     stopSpeak();
-    toast('Read-aloud needs an internet connection');
+    toast('Read-aloud unavailable. Check device TTS or internet.');
   };
   ttsAudio=a;
   a.play().catch(()=>{
@@ -1165,13 +1166,23 @@ function playOnlineFrom(myGen){
     toast('Tap Resume to continue reading');
   });
 }
+function findBestVoice(lang){
+  if(!('speechSynthesis' in window))return null;
+  const voices=speechSynthesis.getVoices()||[];
+  if(!voices.length)return null;
+  const norm=s=>String(s||'').toLowerCase().replace(/_/g,'-');
+  const want=norm(lang||'en-US');
+  const base=want.split('-')[0];
+  const exact=voices.filter(v=>norm(v.lang)===want);
+  if(exact.length)return pickVoice(exact);
+  const byBase=voices.filter(v=>norm(v.lang).startsWith(base));
+  if(byBase.length)return pickVoice(byBase);
+  return null;
+}
 function speakNativeFrom(myGen){
   if(myGen!==ttsState.gen||!ttsState.active||ttsState.paused)return;
   if(ttsState.idx>=ttsState.chunks.length){stopSpeak();return}
-  const base=settings.lang.split('-')[0].toLowerCase();
-  const voices=('speechSynthesis' in window)?speechSynthesis.getVoices():[];
-  const vs=voices.filter(v=>v.lang.toLowerCase().startsWith(base));
-  if(!vs.length){ttsState.mode='online';playOnlineFrom(myGen);return}
+  if(!('speechSynthesis' in window)){ttsState.mode='online';playOnlineFrom(myGen);return}
   try{
     const u=new SpeechSynthesisUtterance(ttsState.chunks[ttsState.idx]);
     const st=+(settings.voiceStyle??0);
@@ -1181,8 +1192,11 @@ function speakNativeFrom(myGen){
     if(st===1){pitch=1.08+Math.sin(idx*0.9)*0.12;rate=Math.max(0.7,baseRate*0.94)}
     else if(st===2){pitch=1.12+(idx%2?0.18:-0.1);rate=Math.min(1.8,baseRate*1.04)}
     else if(st===3){const notes=[0.95,1.12,1.26,1.34,1.2,1.05,1.4,1.18];pitch=notes[idx%notes.length];rate=Math.max(0.68,baseRate*0.86)}
-    u.lang=settings.lang;u.rate=rate;u.pitch=Math.max(0.5,Math.min(2,pitch));
-    u.voice=pickVoice(vs);
+    u.lang=settings.lang||'en-US';
+    u.rate=Math.max(0.5,Math.min(2,rate));
+    u.pitch=Math.max(0.5,Math.min(2,pitch));
+    const v=findBestVoice(u.lang);
+    if(v)u.voice=v;
     u.onend=()=>{
       if(myGen!==ttsState.gen||ttsState.paused)return;
       ttsState.idx++;
@@ -1194,6 +1208,7 @@ function speakNativeFrom(myGen){
       ttsState.mode='online';
       playOnlineFrom(myGen);
     };
+    try{if(speechSynthesis.paused)speechSynthesis.resume()}catch{}
     speechSynthesis.speak(u);
   }catch{
     ttsState.mode='online';
@@ -1230,12 +1245,10 @@ function speak(text,msgId=null){
   const myGen=ttsState.gen;
   ttsState.active=true;ttsState.paused=false;ttsState.msgId=msgId;
   ttsState.chunks=chunkText(clean,140);ttsState.idx=0;
-  const base=settings.lang.split('-')[0].toLowerCase();
-  const voices=('speechSynthesis' in window)?speechSynthesis.getVoices():[];
-  const hasNative=voices.some(v=>v.lang.toLowerCase().startsWith(base));
-  ttsState.mode=hasNative?'native':'online';
+  const hasAPI=('speechSynthesis' in window);
+  ttsState.mode=hasAPI?'native':'online';
   refreshSpeakBtns();
-  if(hasNative){
+  if(hasAPI){
     // Keep-alive workaround so Chrome/Android never stops speechSynthesis early
     ttsState.keepAlive=setInterval(()=>{
       if(!ttsState.active||ttsState.paused||ttsState.mode!=='native')return;

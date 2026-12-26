@@ -2,6 +2,10 @@
   "appId": "com.prashant.mixyai",
   "appName": "Mixy AI",
   "webDir": "www",
+  "server": {
+    "url": "https://prashantwavare9192.github.io/mixy-ai/www/",
+    "cleartext": false
+  },
   "android": {
     "allowMixedContent": true,
     "backgroundColor": "#0d0b1f"

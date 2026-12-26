@@ -348,6 +348,20 @@ textarea.tall{min-height:180px}
 .ios-stor-item i{width:9px;height:9px;border-radius:50%;display:inline-block}
 .ios-stor-item small{color:var(--muted);font-weight:500}
 
+
+/* In-app camera overlay (prevents Android WebView reload on capture) */
+#camModal{position:fixed;inset:0;z-index:120;background:#000;display:flex;flex-direction:column;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 22px)}
+#camModal.hidden{display:none!important}
+#camVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.cam-top,.cam-bot{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between}
+.cam-bot{justify-content:space-around}
+.cam-round{width:46px;height:46px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#fff;font-size:20px;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.cam-shutter{width:76px;height:76px;border-radius:50%;border:4px solid #fff;background:rgba(255,255,255,.25);padding:5px;cursor:pointer;display:grid;place-items:center}
+.cam-shutter i{width:100%;height:100%;border-radius:50%;background:#fff;display:block;transition:transform .12s}
+.cam-shutter:active i{transform:scale(.88)}
+.cam-prev-bar{position:relative;z-index:2;display:flex;gap:14px;justify-content:center;width:100%}
+#camPreview{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:1}
+
 </style>
 </head>
 <body class="cs-0">
@@ -448,6 +462,23 @@ textarea.tall{min-height:180px}
 </div>
 <div id="toast" class="glass"></div>
 
+<div id="camModal" class="hidden">
+  <video id="camVideo" autoplay playsinline muted></video>
+  <img id="camPreview" class="hidden" alt="">
+  <div class="cam-top">
+    <button type="button" class="cam-round" id="camCloseBtn" aria-label="Close">✕</button>
+    <button type="button" class="cam-round" id="camFlipBtn" aria-label="Flip camera">🔄</button>
+  </div>
+  <div class="cam-bot" id="camLiveBar">
+    <span style="width:46px"></span>
+    <button type="button" class="cam-shutter" id="camSnapBtn" aria-label="Take photo"><i></i></button>
+    <span style="width:46px"></span>
+  </div>
+  <div class="cam-prev-bar hidden" id="camPrevBar">
+    <button type="button" class="vb" id="camRetakeBtn" style="padding:12px 24px">Retake</button>
+    <button type="button" class="vb" id="camUseBtn" style="padding:12px 26px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent">✓ Use photo</button>
+  </div>
+</div>
 <input type="file" id="fileInput" multiple hidden>
 <input type="file" id="camInput" accept="image/*" capture="environment" hidden>
 <input type="file" id="importFile" accept="application/json" hidden>
@@ -3157,7 +3188,10 @@ const MixyNative = (() => {
     try {
       cameraActive = true;
       const photo = await Cam.getPhoto({
-        quality: 82,
+        quality: 72,
+        width: 1280,
+        height: 1280,
+        saveToGallery: false,
         allowEditing: false,
         resultType: 'dataUrl',
         source: 'CAMERA',
@@ -3250,14 +3284,109 @@ generate = async function(c) {
   }
 };
 
-// Prefer native Capacitor camera (zero WebView reloads) with automatic web fallback
+/* In-app camera: stays inside Mixy so Android never kills/reloads the WebView */
+let _camStream = null, _camFacing = 'environment', _camBlob = null;
+function stopInAppCamera() {
+  if (_camStream) { _camStream.getTracks().forEach(t => t.stop()); _camStream = null; }
+  const v = $('#camVideo'); if (v) v.srcObject = null;
+}
+function closeInAppCamera() {
+  stopInAppCamera();
+  _camBlob = null;
+  cameraActive = false;
+  $('#camModal').classList.add('hidden');
+  $('#camPreview').classList.add('hidden');
+  $('#camPrevBar').classList.add('hidden');
+  $('#camLiveBar').classList.remove('hidden');
+  $('#camFlipBtn').classList.remove('hidden');
+}
+async function startCamStream() {
+  stopInAppCamera();
+  _camStream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal: _camFacing }, width: { ideal: 1280 }, height: { ideal: 1280 } },
+    audio: false
+  });
+  const v = $('#camVideo');
+  v.srcObject = _camStream;
+  await v.play();
+}
+async function openInAppCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+  try {
+    cameraActive = true;
+    $('#camModal').classList.remove('hidden');
+    $('#camPreview').classList.add('hidden');
+    $('#camPrevBar').classList.add('hidden');
+    $('#camLiveBar').classList.remove('hidden');
+    $('#camFlipBtn').classList.remove('hidden');
+    await startCamStream();
+    return true;
+  } catch (e) {
+    closeInAppCamera();
+    return false;
+  }
+}
+$('#camCloseBtn').onclick = closeInAppCamera;
+$('#camFlipBtn').onclick = async () => {
+  _camFacing = _camFacing === 'environment' ? 'user' : 'environment';
+  try { await startCamStream(); } catch { toast('Could not switch camera'); }
+};
+$('#camSnapBtn').onclick = () => {
+  const v = $('#camVideo');
+  if (!v || !v.videoWidth) return;
+  const maxD = 1280;
+  let w = v.videoWidth, h = v.videoHeight;
+  if (Math.max(w, h) > maxD) { const sc = maxD / Math.max(w, h); w = Math.round(w * sc); h = Math.round(h * sc); }
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  cv.getContext('2d').drawImage(v, 0, 0, w, h);
+  cv.toBlob(blob => {
+    if (!blob) { toast('Could not capture photo'); return; }
+    _camBlob = blob;
+    const prev = $('#camPreview');
+    prev.src = URL.createObjectURL(blob);
+    prev.classList.remove('hidden');
+    $('#camLiveBar').classList.add('hidden');
+    $('#camFlipBtn').classList.add('hidden');
+    $('#camPrevBar').classList.remove('hidden');
+  }, 'image/jpeg', 0.78);
+};
+$('#camRetakeBtn').onclick = () => {
+  _camBlob = null;
+  const prev = $('#camPreview');
+  if (prev.src && prev.src.startsWith('blob:')) URL.revokeObjectURL(prev.src);
+  prev.classList.add('hidden');
+  $('#camPrevBar').classList.add('hidden');
+  $('#camLiveBar').classList.remove('hidden');
+  $('#camFlipBtn').classList.remove('hidden');
+};
+$('#camUseBtn').onclick = async () => {
+  const blob = _camBlob;
+  const prev = $('#camPreview');
+  if (prev.src && prev.src.startsWith('blob:')) URL.revokeObjectURL(prev.src);
+  closeInAppCamera();
+  if (!blob) return;
+  const f = new File([blob], 'camera-' + Date.now() + '.jpg', { type: 'image/jpeg' });
+  await handleFiles([f], 'chat');
+};
+
+// Always prefer in-app camera (zero app switch, zero reload), then Capacitor Camera, then file input
 const _origHandle = handle;
 handle = function(a, el) {
-  if ((a === 'camera' || a === 'cameraQuick') && MixyNative.isNative()) {
+  if (a === 'camera' || a === 'cameraQuick') {
     if (a === 'camera') { sheetClose = null; closeSheet(); }
-    MixyNative.takePhotoNative().then(handled => {
-      if (!handled) {
-        uploadTarget = 'chat'; cameraActive = true;
+    uploadTarget = 'chat';
+    openInAppCamera().then(opened => {
+      if (opened) return;
+      if (MixyNative.isNative()) {
+        MixyNative.takePhotoNative().then(handled => {
+          if (!handled) {
+            cameraActive = true;
+            setTimeout(() => cameraActive = false, 120000);
+            const ci = $('#camInput'); ci.setAttribute('accept', 'image/*'); ci.setAttribute('capture', 'environment'); ci.click();
+          }
+        });
+      } else {
+        cameraActive = true;
         setTimeout(() => cameraActive = false, 120000);
         const ci = $('#camInput'); ci.setAttribute('accept', 'image/*'); ci.setAttribute('capture', 'environment'); ci.click();
       }

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#01875f">
+<title>Mixy — Android App Download</title>
+<meta name="description" content="Download Mixy, a fast local-first AI chat app built on the Mixy Engine with voice, camera, liquid glass UI, and privacy locks.">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  :root{
+    --bg:#ffffff;--surface:#f4f6f5;--text:#1b1c1e;--muted:#5f6368;--line:#e3e6e4;
+    --brand:#01875f;--brand-dark:#016f4e;--accent:#7C5CFF;--accent2:#33C5FF;
+    --chip:#eef2f0;--shadow:0 8px 28px rgba(0,0,0,.07)
+  }
+  @media(prefers-color-scheme:dark){
+    :root{
+      --bg:#121316;--surface:#1b1d22;--text:#f1f3f4;--muted:#9aa0a6;--line:#2b2e35;
+      --brand:#00a876;--brand-dark:#008c62;--chip:#23262d;--shadow:0 10px 30px rgba(0,0,0,.35)
+    }
+  }
+  html,body{margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+  .topbar{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 18px;display:flex;align-items:center;gap:10px}
+  .topbar .dot{width:10px;height:10px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2))}
+  .topbar b{font-size:17px;letter-spacing:-.2px}
+  .topbar span{margin-left:auto;font-size:12px;color:var(--muted);font-weight:600}
+
+  .wrap{max-width:760px;margin:0 auto;padding:22px 18px 56px}
+  .hero{display:flex;gap:18px;align-items:center;margin-bottom:20px}
+  .app-icon{width:84px;height:84px;border-radius:22px;flex-shrink:0;overflow:hidden;box-shadow:var(--shadow);background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center}
+  .app-icon img{width:100%;height:100%;object-fit:cover;display:block}
+  .hero-info h1{margin:0;font-size:28px;letter-spacing:-.4px;line-height:1.15}
+  .dev{color:var(--brand);font-weight:700;font-size:14px;margin-top:4px}
+  .sub{color:var(--muted);font-size:12px;margin-top:3px}
+
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);text-align:center;margin-bottom:18px}
+  .stat b{display:block;font-size:15px}
+  .stat small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+
+  .cta-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .btn{flex:1;min-width:170px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;border-radius:999px;padding:14px 20px;font-size:15px;font-weight:700;cursor:pointer;border:0;transition:transform .12s,background .15s}
+  .btn:active{transform:scale(.97)}
+  .btn-install{background:var(--brand);color:#fff;box-shadow:0 8px 20px -8px var(--brand)}
+  .btn-install:hover{background:var(--brand-dark)}
+  .btn-web{background:var(--surface);color:var(--text);border:1px solid var(--line)}
+  .hint{font-size:12px;color:var(--muted);margin:6px 0 22px}
+
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px}
+  .card h2{margin:0 0 10px;font-size:17px;display:flex;align-items:center;justify-content:space-between}
+  .card h2 small{font-size:12px;color:var(--brand);font-weight:700}
+  .card p{margin:0 0 10px;font-size:14px;line-height:1.58;color:var(--muted)}
+  .card p:last-child{margin-bottom:0}
+  .card ul{margin:4px 0 0;padding-left:20px;font-size:14px;line-height:1.65;color:var(--muted)}
+
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .chip{background:var(--chip);border:1px solid var(--line);padding:6px 12px;border-radius:999px;font-size:12px;font-weight:600;color:var(--text)}
+
+  .kv{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .kv:last-child{border-bottom:0}
+  .kv span:first-child{color:var(--muted)}
+  .kv span:last-child{font-weight:600;text-align:right}
+
+  .steps{counter-reset:st;list-style:none;padding:0;margin:4px 0 0}
+  .steps li{counter-increment:st;display:flex;gap:12px;align-items:flex-start;margin:10px 0;font-size:14px;color:var(--muted);line-height:1.5}
+  .steps li::before{content:counter(st);width:24px;height:24px;border-radius:50%;background:var(--brand);color:#fff;font-size:12px;font-weight:800;display:grid;place-items:center;flex-shrink:0;margin-top:1px}
+
+  .footer{text-align:center;font-size:12px;color:var(--muted);margin-top:26px;line-height:1.6}
+  .footer a{color:var(--brand);text-decoration:none;font-weight:600}
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <span class="dot"></span>
+    <b>Mixy Store</b>
+    <span>Official Download</span>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="app-icon">
+        <img src="assets/icon.png" alt="Mixy" onerror="this.remove();this.parentElement.innerHTML='<svg width=&quot;54&quot; height=&quot;54&quot; viewBox=&quot;0 0 100 100&quot;><rect x=&quot;16&quot; y=&quot;24&quot; width=&quot;68&quot; height=&quot;48&quot; rx=&quot;18&quot; fill=&quot;#fff&quot;/><path d=&quot;M32 70 L25 84 L48 71 Z&quot; fill=&quot;#fff&quot;/><path d=&quot;M30 58 V38 L50 53 L70 38 V58&quot; fill=&quot;none&quot; stroke=&quot;#7C5CFF&quot; stroke-width=&quot;6&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;/></svg>';">
+      </div>
+      <div class="hero-info">
+        <h1>Mixy</h1>
+        <div class="dev">Prashant · Mixy Engine</div>
+        <div class="sub">Free · No Ads · Android 8.0+</div>
+      </div>
+    </section>
+
+    <section class="stats">
+      <div class="stat"><b>v1.0.4</b><small>Latest</small></div>
+      <div class="stat"><b>13+</b><small>Age Rating</small></div>
+      <div class="stat"><b>Free</b><small>No Ads</small></div>
+      <div class="stat"><b>Local</b><small>Private</small></div>
+    </section>
+
+    <div class="cta-row">
+      <a class="btn btn-install" href="https://github.com/prashantwavare9192/mixy-ai/releases/latest/download/app-release.apk">
+        ⬇ Install APK
+      </a>
+      <a class="btn btn-web" href="./www/">
+        Open Web App
+      </a>
+    </div>
+    <p class="hint">Direct signed Android APK download · Updates automatically via Mixy Engine.</p>
+
+    <section class="card">
+      <h2>What's new <small>Version 1.0.4</small></h2>
+      <ul>
+        <li>Fingerprint unlock support in Settings › Privacy</li>
+        <li>In-app live camera capture with zero app reloads</li>
+        <li>Export chats as Image (PNG), PDF / Print, DOCX, TXT, and ZIP</li>
+        <li>Speaking tune slider (Normal, Storyteller, Expressive, Musical)</li>
+        <li>Auto-switch API failover and free built-in chat on first launch</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>About this app</h2>
+      <p>Mixy is a fast, local-first AI chat workspace built on the Mixy Engine with a clean liquid glass interface. Chat right away with the free built-in engine, or connect your own API keys for OpenAI, Anthropic, Google Gemini, Groq, Mistral, OpenRouter, or custom endpoints.</p>
+      <p>Features include voice dictation, continuous read-aloud with pause and resume, camera capture, gallery and file attachments, adaptive light/dark/AMOLED themes, custom personality controls, memory, and separate privacy locks.</p>
+      <div class="chips">
+        <span class="chip">Multi-Model AI</span>
+        <span class="chip">Free Built-in Chat</span>
+        <span class="chip">Liquid Glass UI</span>
+        <span class="chip">Fingerprint Lock</span>
+        <span class="chip">Voice &amp; Camera</span>
+        <span class="chip">Export &amp; Print</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>How to install</h2>
+      <ol class="steps">
+        <li>Tap <strong>Install APK</strong> above to download <code>app-release.apk</code>.</li>
+        <li>Open the downloaded file. If Android asks, allow <strong>Install unknown apps</strong> for your browser or Files app.</li>
+        <li>Tap <strong>Install</strong> and open <strong>Mixy</strong>!</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>App info</h2>
+      <div class="kv"><span>Version</span><span>1.0.4</span></div>
+      <div class="kv"><span>Package name</span><span>com.prashant.mixyai</span></div>
+      <div class="kv"><span>Category</span><span>Productivity · AI Assistant</span></div>
+      <div class="kv"><span>Developer</span><span>Prashant</span></div>
+      <div class="kv"><span>Compatibility</span><span>Android 8.0 and up</span></div>
+      <div class="kv"><span>Price</span><span>Free</span></div>
+    </section>
+
+    <section class="card">
+      <h2>Data safety</h2>
+      <ul>
+        <li>Your chats, media, settings, and API keys are stored locally on your device.</li>
+        <li>Optional cloud sync uses Google Firebase only if you sign in.</li>
+        <li>Fingerprint unlock runs entirely through Android's system prompt.</li>
+        <li>No third-party ads and no selling of personal data.</li>
+      </ul>
+      <p style="margin-top:10px"><a href="./privacy.html" style="color:var(--brand);font-weight:700;text-decoration:none">Read full Privacy Policy →</a></p>
+    </section>
+
+    <footer class="footer">
+      Developed by <strong>Prashant</strong> · Built on Mixy Engine<br>
+      <a href="./privacy.html">Privacy Policy</a> ·
+      <a href="mailto:wavareprashant832@gmail.com">Support</a> ·
+      <a href="https://github.com/prashantwavare9192/mixy-ai/releases">All Releases</a>
+    </footer>
+  </main>
+</body>
+</html>

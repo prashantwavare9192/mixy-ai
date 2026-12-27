@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#7C5CFF">
-<title>Mixy AI</title>
+<title>Mixy</title>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -381,7 +381,7 @@ textarea.tall{min-height:180px}
 <div id="splash">
   <div class="s-card glass">
     <div id="splashLogo" class="logo"></div>
-    <h1>Mixy AI</h1>
+    <h1>Mixy</h1>
     <p>Version 1.0.0</p>
     <small>Developed by Prashant</small>
     <div class="loader"><span></span></div>
@@ -392,10 +392,10 @@ textarea.tall{min-height:180px}
   <header class="top glass">
     <button class="cbtn" data-act="openDrawer" aria-label="Chats"><span id="menuIc"></span></button>
     <div class="di-wrap">
-      <div class="dynamic-island" id="brandBtn" aria-label="Mixy AI">
+      <div class="dynamic-island" id="brandBtn" aria-label="Mixy">
         <span id="hdrLogo" style="display:grid;place-items:center"></span>
         <span class="di-txt">
-          <span class="di-brand brand">Mixy AI</span>
+          <span class="di-brand brand">Mixy</span>
           <span class="di-sub" id="subLine">Mixy Chat</span>
         </span>
         <span class="di-dot"></span>
@@ -735,7 +735,7 @@ function applyAll(){
   $('meta[name=theme-color]').content=a.c;
   $('#micBtn').classList.toggle('hidden',!settings.micOn);
   const cq=$('#camQuickBtn');if(cq)cq.classList.toggle('hidden',!settings.showAttach);
-  $('#brandBtn').querySelector('.brand').textContent='Mixy AI';
+  $('#brandBtn').querySelector('.brand').textContent='Mixy';
   updateWcPill();
   renderIcons();
 }
@@ -1111,6 +1111,17 @@ function refreshSpeakBtns(){
   });
 }
 function getCapTTS(){
+  if(window.MixyTTS&&typeof window.MixyTTS.speak==='function'){
+    return {
+      speak:o=>new Promise((res,rej)=>{
+        try{
+          window.__mixyTtsDone=res;
+          window.MixyTTS.speak(String(o.text||''),String(o.lang||'en-US'),Number(o.rate||1),Number(o.pitch||1));
+        }catch(e){rej(e)}
+      }),
+      stop:()=>{try{window.MixyTTS.stop()}catch{}}
+    };
+  }
   const c=window.Capacitor;
   if(!c||!c.Plugins)return null;
   return c.Plugins.TextToSpeech||null;
@@ -2892,7 +2903,7 @@ function tabHelp(){return `
 function tabAbout(){return `
   <div class="group glass about-hero">
     <div>${LOGO(88)}</div>
-    <h2 style="margin:12px 0 2px;font-size:24px;letter-spacing:-.4px">Mixy AI</h2>
+    <h2 style="margin:12px 0 2px;font-size:24px;letter-spacing:-.4px">Mixy</h2>
     <small class="block" style="font-size:13px">Version ${APP_VERSION}</small>
     <div class="engine-badge">⚡ Built on Mixy Engine</div>
     <p class="para" style="color:var(--muted);font-size:13px;margin:14px 4px 0">A fast, local-first AI workspace crafted for mobile and desktop with liquid glass design, multi-model intelligence, voice, vision, and strong on-device privacy.</p>

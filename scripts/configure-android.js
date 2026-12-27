@@ -71,24 +71,103 @@ if (!manifest.includes('android:launchMode=')) {
 fs.writeFileSync(manifestPath, manifest, 'utf8');
 console.log('Patched AndroidManifest.xml successfully.');
 
-// 2. Patch MainActivity.java to forward shared text / images to window.onMixyShared(...)
+// 2. Patch MainActivity.java with Share receiver + native offline Android TextToSpeech bridge (window.MixyTTS)
 const mainActivityJava = `package com.prashant.mixyai;
 
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.util.Locale;
+import java.util.UUID;
 import org.json.JSONObject;
 
-public class MainActivity extends BridgeActivity {
+public class MainActivity extends BridgeActivity implements TextToSpeech.OnInitListener {
+    private TextToSpeech tts;
+    private boolean ttsReady = false;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        tts = new TextToSpeech(this, this);
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().addJavascriptInterface(new TtsBridge(), "MixyTTS");
+        }
         handleIncomingIntent(getIntent());
+    }
+
+    @Override
+    public void onInit(int status) {
+        if (status == TextToSpeech.SUCCESS) {
+            ttsReady = true;
+            tts.setLanguage(Locale.US);
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override
+                public void onStart(String utteranceId) {}
+
+                @Override
+                public void onDone(String utteranceId) {
+                    runOnUiThread(() -> {
+                        if (getBridge() != null && getBridge().getWebView() != null) {
+                            getBridge().getWebView().evaluateJavascript(
+                                "if(window.__mixyTtsDone){var fn=window.__mixyTtsDone;window.__mixyTtsDone=null;fn();}",
+                                null
+                            );
+                        }
+                    });
+                }
+
+                @Override
+                public void onError(String utteranceId) {
+                    onDone(utteranceId);
+                }
+            });
+        }
+    }
+
+    private class TtsBridge {
+        @JavascriptInterface
+        public void speak(String text, String lang, double rate, double pitch) {
+            if (!ttsReady || tts == null || text == null) return;
+            try {
+                if (lang != null && !lang.isEmpty()) {
+                    String[] parts = lang.replace('_', '-').split("-");
+                    Locale loc = parts.length >= 2 ? new Locale(parts[0], parts[1]) : new Locale(parts[0]);
+                    tts.setLanguage(loc);
+                }
+                tts.setSpeechRate((float) Math.max(0.5, Math.min(2.0, rate)));
+                tts.setPitch((float) Math.max(0.5, Math.min(2.0, pitch)));
+                Bundle params = new Bundle();
+                String id = UUID.randomUUID().toString();
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, id);
+            } catch (Exception ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public void stop() {
+            if (tts != null) {
+                try { tts.stop(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        if (tts != null) {
+            try {
+                tts.stop();
+                tts.shutdown();
+            } catch (Exception ignored) {}
+        }
+        super.onDestroy();
     }
 
     @Override
@@ -148,4 +227,4 @@ public class MainActivity extends BridgeActivity {
 
 fs.mkdirSync(path.dirname(mainActivityPath), { recursive: true });
 fs.writeFileSync(mainActivityPath, mainActivityJava, 'utf8');
-console.log('Wrote MainActivity.java successfully.');
+console.log('Wrote MainActivity.java with native MixyTTS bridge successfully.');

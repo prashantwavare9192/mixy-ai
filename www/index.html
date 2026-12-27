@@ -557,12 +557,12 @@ const svg=(n,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="n
 const gear=(s,fill='currentColor')=>{let d='';for(let k=0;k<48;k++){const a=k*Math.PI*2/48,r=(k%6<3)?10:7.6;d+=(k?'L':'M')+(12+r*Math.cos(a)).toFixed(2)+' '+(12+r*Math.sin(a)).toFixed(2)}d+='Z M12 9.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6Z';return `<svg width="${s}" height="${s}" viewBox="0 0 24 24"><path d="${d}" fill="${fill}" fill-rule="evenodd"/></svg>`};
 const DOTS='<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>';
 
-const APP_VERSION='1.0.3';
+const APP_VERSION='1.0.4';
 const UPDATE_URL='https://prashantwavare9192.github.io/mixy-ai/www/';
 const WHATS_NEW=[
-  'Fixed Share chat and Export chat in the three-dots menu',
-  'Added export as Image (PNG), PDF/Print, DOCX, TXT, and ZIP',
-  'Added Speaking tune slider (Normal, Storyteller, Expressive, Musical) in Settings › Voice'
+  'Added separate Fingerprint and Face Unlock options in Settings › Privacy',
+  'App renamed to Mixy across the app',
+  'Mixy only mentions its name/creator when directly asked'
 ];
 const FEEDBACK_EMAIL='wavareprashant832@gmail.com';
 const EJS={service:'service_exm1paw',template:'template_1opb34m',key:'W4Ft1Q8-B69PzGoms'};
@@ -613,7 +613,7 @@ const DEF={
   defaultSystem:'You are Mixy AI, a helpful assistant. Only mention that you are Mixy AI, developed by Prashant, built on the Mixy Engine if the user directly asks who you are or who made you. Do not repeat it in normal replies.',temperature:0.7,maxTokens:2048,
   thinkingLevel:1,fasterReply:false,
   memoryOn:true,appPin:null,
-  appLock:{enabled:false,method:'pin',value:null,relockMode:'immediate',relockMins:5},
+  appLock:{enabled:false,method:'pin',value:null,relockMode:'immediate',relockMins:5,fingerprint:false,face:false},
   hideLock:{method:'pin',value:null,instructionShown:false},
   apiLock:{enabled:false,method:'pin',value:null},
   extras:{autoScroll:true,dblTapCopy:true,smartTime:false,wordCount:false,soundCues:false,showSuggestions:true,customPrompt:''},
@@ -2791,6 +2791,8 @@ function tabPrivacy(){
   </div>
   <div class="group glass">
     ${tog('privacy.launchPin','Lock when opening app','Asks for your app lock when you reopen Mixy')}
+    ${tog('appLock.fingerprint','Fingerprint unlock','Use your phone fingerprint sensor on the lock screen')}
+    ${tog('appLock.face','Face unlock','Use your phone face recognition on the lock screen')}
     <div class="tri-wrap">
       <span class="grow">Lock again<small class="block">When to re-lock after leaving app</small></span>
       <div class="tri-toggle" data-pos="${rm==='immediate'?'light':rm==='5m'?'mid':'oled'}">
@@ -3222,7 +3224,7 @@ function handle(a,el){
     case 'lockBuiltin':   lockBuiltin();break;
     case 'fbType':        fbType=v;$$('[data-act=fbType]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));break;
     case 'sendFb':        sendFeedback();break;
-    case 'testVoice':     speak('Hello, this is Mixy AI.');break;
+    case 'testVoice':     speak('Hello, this is Mixy.');break;
     case 'testMic':       toggleMic();break;
     case 'addMemoryBox':  {const t=$('#memIn').value.trim();if(!t){toast('Write something to remember');break}if(addMemory(t))toast('Saved');renderSet();break}
     case 'delMemory':     store.memories=store.memories.filter(m=>m.id!==id);kvSet('store',store).catch(()=>{});saveStore();renderSet();break;
@@ -3442,7 +3444,7 @@ const MixyNative = (() => {
       if (p.display !== 'granted') await LN.requestPermissions();
       await LN.schedule({
         notifications: [{
-          title: String(title || 'Mixy AI'),
+          title: String(title || 'Mixy'),
           body: String(body || '').slice(0, 140),
           id: Math.floor(Date.now() % 2147483647),
           schedule: { at: new Date(Date.now() + 150) }
@@ -3465,7 +3467,7 @@ const MixyNative = (() => {
     if (!BA || !BA.authenticate) return false;
     try {
       await BA.authenticate({
-        reason: reason || 'Unlock Mixy AI',
+        reason: reason || 'Unlock Mixy',
         cancelTitle: 'Use passcode',
         allowDeviceCredential: true
       });
@@ -3533,32 +3535,45 @@ const MixyNative = (() => {
   return { isNative, initNotifications, notify, canBiometric, unlockBiometric, takePhotoNative, initShareReceiver };
 })();
 
-// Enhance launchLock with Fingerprint / Face Unlock button on Android APK
+// Enhance launchLock with separate Fingerprint & Face Unlock buttons on Android APK
 const _origLaunchLock = launchLock;
 launchLock = function() {
   _origLaunchLock();
+  const card = $('#lockCard');
+  if (!card) return;
+  const oldWrap = $('#bioBtnWrap');
+  if (oldWrap) oldWrap.remove();
   if (!MixyNative.isNative()) return;
+  const wantFp = !!(settings.appLock && settings.appLock.fingerprint);
+  const wantFace = !!(settings.appLock && settings.appLock.face);
+  if (!wantFp && !wantFace) return;
   MixyNative.canBiometric().then(ok => {
     if (!ok) return;
-    let btn = $('#bioUnlockBtn');
-    const card = $('#lockCard');
-    if (card && !btn) {
-      btn = document.createElement('button');
-      btn.id = 'bioUnlockBtn';
-      btn.className = 'btn primary';
-      btn.style.marginTop = '10px';
-      btn.textContent = '🔒 Use Fingerprint / Face';
-      btn.onclick = async () => {
-        if (await MixyNative.unlockBiometric('Unlock Mixy AI')) {
+    const wrap = document.createElement('div');
+    wrap.id = 'bioBtnWrap';
+    wrap.style.cssText = 'display:flex;gap:8px;width:100%;margin-top:10px';
+    const makeBtn = (label, reason) => {
+      const b = document.createElement('button');
+      b.className = 'btn primary';
+      b.style.cssText = 'flex:1;margin-top:0;padding:11px 8px;font-size:14px';
+      b.textContent = label;
+      b.onclick = async () => {
+        if (await MixyNative.unlockBiometric(reason)) {
           appOk = true;
           $('#lockLayer').classList.add('hidden');
         }
       };
-      const forgot = card.querySelector('[data-act="forgotPin"]');
-      card.insertBefore(btn, forgot || null);
-    }
-    if (btn && !$('#lockLayer').classList.contains('hidden')) {
-      setTimeout(() => btn.click(), 350);
+      return b;
+    };
+    const fpBtn = wantFp ? makeBtn('👆 Fingerprint', 'Scan your fingerprint to unlock Mixy') : null;
+    const faceBtn = wantFace ? makeBtn('🙂 Face Unlock', 'Use Face Unlock to unlock Mixy') : null;
+    if (fpBtn) wrap.appendChild(fpBtn);
+    if (faceBtn) wrap.appendChild(faceBtn);
+    const forgot = card.querySelector('[data-act="forgotPin"]');
+    card.insertBefore(wrap, forgot || null);
+    if (!$('#lockLayer').classList.contains('hidden')) {
+      const auto = fpBtn || faceBtn;
+      if (auto) setTimeout(() => auto.click(), 350);
     }
   });
 };
@@ -3570,7 +3585,7 @@ generate = async function(c) {
   if (document.hidden && MixyNative.isNative()) {
     const last = c.messages[c.messages.length - 1];
     if (last && last.role === 'assistant' && !last.error && last.content) {
-      MixyNative.notify('Mixy AI replied', last.content.replace(/[*#`_]/g, '').slice(0, 120));
+      MixyNative.notify('Mixy replied', last.content.replace(/[*#`_]/g, '').slice(0, 120));
     }
   }
 };
@@ -3685,7 +3700,7 @@ handle = function(a, el) {
     return;
   }
   if (a === 'testNotif') {
-    MixyNative.notify('Mixy AI', 'Notifications are working on your phone!');
+    MixyNative.notify('Mixy', 'Notifications are working on your phone!');
     return;
   }
   if (a === 'showWhatsNew') {
@@ -3714,7 +3729,7 @@ function showWhatsNew(autoMark = false) {
   const list = (typeof WHATS_NEW !== 'undefined' && Array.isArray(WHATS_NEW) && WHATS_NEW.length)
     ? WHATS_NEW.map(x => `<li style="margin:6px 0">${esc(x)}</li>`).join('')
     : '<li style="margin:6px 0">Performance improvements and bug fixes.</li>';
-  openSheet(`Mixy AI Updated · v${APP_VERSION}`, `
+  openSheet(`Mixy Updated · v${APP_VERSION}`, `
     <p class="para" style="margin-top:0">Here’s what’s new in this update:</p>
     <ul style="padding-left:20px;margin:6px 0 14px;font-size:14px;line-height:1.5">${list}</ul>
     <button class="btn primary" data-act="closeSheet">Got it</button>`);
@@ -3735,12 +3750,12 @@ async function checkForUpdates(silent = false) {
     if (latest && latest !== APP_VERSION) {
       if (st) st.textContent = 'v' + latest + ' available!';
       openSheet('Update available', `
-        <p class="para">A new version of Mixy AI (<b>v${esc(latest)}</b>) is ready. You are on <b>v${esc(APP_VERSION)}</b>.</p>
+        <p class="para">A new version of Mixy (<b>v${esc(latest)}</b>) is ready. You are on <b>v${esc(APP_VERSION)}</b>.</p>
         <button class="btn primary" data-act="reloadUpdate">Refresh now</button>
         <button class="btn" data-act="closeSheet">Later</button>`);
     } else {
       if (st) st.textContent = 'Up to date (v' + APP_VERSION + ')';
-      if (!silent) toast('Mixy AI is up to date (v' + APP_VERSION + ')');
+      if (!silent) toast('Mixy is up to date (v' + APP_VERSION + ')');
     }
   } catch (e) {
     if (st) st.textContent = 'v' + APP_VERSION;

@@ -3462,17 +3462,26 @@ const MixyNative = (() => {
     } catch { return false; }
   }
 
-  async function unlockBiometric(reason) {
+    async function unlockBiometric(reason) {
     const BA = plugin('BiometricAuthNative') || plugin('BiometricAuth');
-    if (!BA || !BA.authenticate) return false;
+    if (!BA) { toast('Biometric plugin not found'); return false; }
+    const fn = typeof BA.internalAuthenticate === 'function' ? BA.internalAuthenticate.bind(BA)
+      : (typeof BA.authenticate === 'function' ? BA.authenticate.bind(BA) : null);
+    if (!fn) { toast('Biometric authenticate unavailable'); return false; }
     try {
-      await BA.authenticate({
+      await fn({
         reason: reason || 'Unlock Mixy',
+        androidTitle: 'Unlock Mixy',
+        androidSubtitle: reason || 'Verify your identity',
         cancelTitle: 'Use passcode',
-        allowDeviceCredential: true
+        allowDeviceCredential: false
       });
       return true;
-    } catch { return false; }
+    } catch (e) {
+      const msg = (e && (e.message || e.code)) ? String(e.message || e.code) : '';
+      if (!/cancel/i.test(msg)) toast('Biometric error: ' + (msg || 'failed'));
+      return false;
+    }
   }
 
   async function takePhotoNative() {

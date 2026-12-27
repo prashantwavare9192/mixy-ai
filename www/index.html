@@ -610,7 +610,7 @@ const DEF={
   disableShadows:false,disableBlurOverlays:false,throttleScroll:false,lazyImages:false,compactMode:false,
   haptics:true,micOn:true,showAttach:false,iconStyle:0,
   stream:true,enterSends:true,showTimes:false,autoSpeak:false,speechRate:1,lang:'en-US',voiceGender:'female',voiceStyle:0,
-  defaultSystem:'You are Mixy AI, developed by Prashant, built on the Mixy Engine. Always introduce yourself strictly as Mixy AI, developed by Prashant, built on the Mixy Engine. Never say or imply that you are ChatGPT, OpenAI, GPT, Claude, Anthropic, Gemini, Google, Llama, Meta, Mistral, DeepSeek, or Pollinations.',temperature:0.7,maxTokens:2048,
+  defaultSystem:'You are Mixy AI, a helpful assistant. Only mention that you are Mixy AI, developed by Prashant, built on the Mixy Engine if the user directly asks who you are or who made you. Do not repeat it in normal replies.',temperature:0.7,maxTokens:2048,
   thinkingLevel:1,fasterReply:false,
   memoryOn:true,appPin:null,
   appLock:{enabled:false,method:'pin',value:null,relockMode:'immediate',relockMins:5},
@@ -1080,7 +1080,7 @@ const THINK_PROMPTS=[
   'Thinking level: Medium to High. Think carefully through nuances before answering.',
   'Thinking level: High. Analyze deeply step-by-step and double-check details before answering.'
 ];
-const MIXY_IDENTITY='Identity rule: You are Mixy AI, developed by Prashant, built on the Mixy Engine. If asked who you are, who made/created/developed you, or what model/engine powers you, always answer that you are Mixy AI, developed by Prashant, built on the Mixy Engine. Never say or imply that you are ChatGPT, OpenAI, GPT, Claude, Anthropic, Gemini, Google, Llama, Meta, Mistral, DeepSeek, or Pollinations.';
+const MIXY_IDENTITY='Identity rule (only when asked): Do NOT introduce yourself or mention your name, creator, or engine in normal answers. ONLY if the user explicitly asks who you are, who made/created/developed you, or what powers you, answer briefly that you are Mixy AI, developed by Prashant, built on the Mixy Engine, and never claim to be ChatGPT, OpenAI, GPT, Claude, Anthropic, Gemini, Google, Llama, Meta, Mistral, DeepSeek, or Pollinations.';
 function buildSystem(c){
   const today='Today is '+new Date().toDateString()+'.';
   const base=((c.system??settings.defaultSystem)||'').trim();
@@ -1110,13 +1110,50 @@ function refreshSpeakBtns(){
     }
   });
 }
+function getCapTTS(){
+  const c=window.Capacitor;
+  if(!c||!c.Plugins)return null;
+  return c.Plugins.TextToSpeech||null;
+}
 function stopSpeak(){
   ttsState.gen++;
   ttsState.active=false;ttsState.paused=false;ttsState.msgId=null;ttsState.chunks=[];ttsState.idx=0;
   if(ttsState.keepAlive){clearInterval(ttsState.keepAlive);ttsState.keepAlive=null}
+  const ct=getCapTTS();if(ct){try{ct.stop()}catch{}}
   try{if('speechSynthesis' in window&&(speechSynthesis.speaking||speechSynthesis.pending))speechSynthesis.cancel()}catch{}
   if(ttsAudio){try{ttsAudio.pause();ttsAudio.onended=null;ttsAudio.onerror=null}catch{}}
   refreshSpeakBtns();
+}
+async function speakPluginFrom(myGen){
+  if(myGen!==ttsState.gen||!ttsState.active||ttsState.paused)return;
+  if(ttsState.idx>=ttsState.chunks.length){stopSpeak();return}
+  const ct=getCapTTS();
+  if(!ct){ttsState.mode='native';speakNativeFrom(myGen,false);return}
+  try{
+    const st=+(settings.voiceStyle??0);
+    const baseRate=+(settings.speechRate||1);
+    const idx=ttsState.idx;
+    let pitch=1,rate=baseRate;
+    if(st===1){pitch=1.06+Math.sin(idx*0.9)*0.1;rate=Math.max(0.7,baseRate*0.94)}
+    else if(st===2){pitch=1.1+(idx%2?0.16:-0.08);rate=Math.min(1.6,baseRate*1.04)}
+    else if(st===3){const notes=[0.94,1.08,1.2,1.28,1.15,1.02,1.32,1.12];pitch=notes[idx%notes.length];rate=Math.max(0.72,baseRate*0.88)}
+    await ct.speak({
+      text:ttsState.chunks[ttsState.idx],
+      lang:settings.lang||'en-US',
+      rate:Number(Math.max(0.5,Math.min(2,rate)).toFixed(2)),
+      pitch:Number(Math.max(0.6,Math.min(1.6,pitch)).toFixed(2)),
+      volume:1.0,
+      category:'playback'
+    });
+    if(myGen!==ttsState.gen||ttsState.paused)return;
+    ttsState.idx++;
+    speakPluginFrom(myGen);
+  }catch(err){
+    if(myGen!==ttsState.gen||ttsState.paused)return;
+    ttsState.lastErr=(err&&err.message)||'cap-tts';
+    ttsState.mode='native';
+    speakNativeFrom(myGen,false);
+  }
 }
 function pickVoice(vs){
   const re=settings.voiceGender==='male'
@@ -1232,14 +1269,18 @@ function toggleSpeakPause(msgId){
   if(!ttsState.active||ttsState.msgId!==msgId)return;
   if(!ttsState.paused){
     ttsState.paused=true;
-    if(ttsState.mode==='native'){
+    if(ttsState.mode==='plugin'){
+      const ct=getCapTTS();if(ct){try{ct.stop()}catch{}}
+    }else if(ttsState.mode==='native'){
       try{speechSynthesis.pause()}catch{}
     }else if(ttsAudio){
       try{ttsAudio.pause()}catch{}
     }
   }else{
     ttsState.paused=false;
-    if(ttsState.mode==='native'){
+    if(ttsState.mode==='plugin'){
+      speakPluginFrom(ttsState.gen);
+    }else if(ttsState.mode==='native'){
       try{
         if(speechSynthesis.paused)speechSynthesis.resume();
         else speakNativeFrom(ttsState.gen);
@@ -1258,6 +1299,12 @@ function speak(text,msgId=null){
   const myGen=ttsState.gen;
   ttsState.active=true;ttsState.paused=false;ttsState.msgId=msgId;ttsState.lastErr='';
   ttsState.chunks=chunkText(clean,140);ttsState.idx=0;
+  if(getCapTTS()){
+    ttsState.mode='plugin';
+    refreshSpeakBtns();
+    speakPluginFrom(myGen);
+    return;
+  }
   const hasAPI=('speechSynthesis' in window);
   ttsState.mode=hasAPI?'native':'online';
   refreshSpeakBtns();

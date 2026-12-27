@@ -560,7 +560,7 @@ const DOTS='<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
 const APP_VERSION='1.0.4';
 const UPDATE_URL='https://prashantwavare9192.github.io/mixy-ai/www/';
 const WHATS_NEW=[
-  'Added separate Fingerprint and Face Unlock options in Settings › Privacy',
+  'Added Fingerprint unlock option in Settings › Privacy',
   'App renamed to Mixy across the app',
   'Mixy only mentions its name/creator when directly asked'
 ];
@@ -613,7 +613,7 @@ const DEF={
   defaultSystem:'You are Mixy AI, a helpful assistant. Only mention that you are Mixy AI, developed by Prashant, built on the Mixy Engine if the user directly asks who you are or who made you. Do not repeat it in normal replies.',temperature:0.7,maxTokens:2048,
   thinkingLevel:1,fasterReply:false,
   memoryOn:true,appPin:null,
-  appLock:{enabled:false,method:'pin',value:null,relockMode:'immediate',relockMins:5,fingerprint:false,face:false},
+  appLock:{enabled:false,method:'pin',value:null,relockMode:'immediate',relockMins:5,fingerprint:false},
   hideLock:{method:'pin',value:null,instructionShown:false},
   apiLock:{enabled:false,method:'pin',value:null},
   extras:{autoScroll:true,dblTapCopy:true,smartTime:false,wordCount:false,soundCues:false,showSuggestions:true,customPrompt:''},
@@ -2792,7 +2792,7 @@ function tabPrivacy(){
   <div class="group glass">
     ${tog('privacy.launchPin','Lock when opening app','Asks for your app lock when you reopen Mixy')}
     ${tog('appLock.fingerprint','Fingerprint unlock','Use your phone fingerprint sensor on the lock screen')}
-    ${tog('appLock.face','Face unlock','Use your phone face recognition on the lock screen')}
+    
     <div class="tri-wrap">
       <span class="grow">Lock again<small class="block">When to re-lock after leaving app</small></span>
       <div class="tri-toggle" data-pos="${rm==='immediate'?'light':rm==='5m'?'mid':'oled'}">
@@ -3543,8 +3543,7 @@ const MixyNative = (() => {
 
   return { isNative, initNotifications, notify, canBiometric, unlockBiometric, takePhotoNative, initShareReceiver };
 })();
-
-// Enhance launchLock with separate Fingerprint & Face Unlock buttons on Android APK
+// Enhance launchLock with Fingerprint Unlock button on Android APK
 const _origLaunchLock = launchLock;
 launchLock = function() {
   _origLaunchLock();
@@ -3554,39 +3553,30 @@ launchLock = function() {
   if (oldWrap) oldWrap.remove();
   if (!MixyNative.isNative()) return;
   const wantFp = !!(settings.appLock && settings.appLock.fingerprint);
-  const wantFace = !!(settings.appLock && settings.appLock.face);
-  if (!wantFp && !wantFace) return;
+  if (!wantFp) return;
   MixyNative.canBiometric().then(ok => {
     if (!ok) return;
     const wrap = document.createElement('div');
     wrap.id = 'bioBtnWrap';
     wrap.style.cssText = 'display:flex;gap:8px;width:100%;margin-top:10px';
-    const makeBtn = (label, reason) => {
-      const b = document.createElement('button');
-      b.className = 'btn primary';
-      b.style.cssText = 'flex:1;margin-top:0;padding:11px 8px;font-size:14px';
-      b.textContent = label;
-      b.onclick = async () => {
-        if (await MixyNative.unlockBiometric(reason)) {
-          appOk = true;
-          $('#lockLayer').classList.add('hidden');
-        }
-      };
-      return b;
+    const fpBtn = document.createElement('button');
+    fpBtn.className = 'btn primary';
+    fpBtn.style.cssText = 'flex:1;margin-top:0;padding:11px 8px;font-size:14px';
+    fpBtn.textContent = '👆 Fingerprint';
+    fpBtn.onclick = async () => {
+      if (await MixyNative.unlockBiometric('Scan your fingerprint to unlock Mixy')) {
+        appOk = true;
+        $('#lockLayer').classList.add('hidden');
+      }
     };
-    const fpBtn = wantFp ? makeBtn('👆 Fingerprint', 'Scan your fingerprint to unlock Mixy') : null;
-    const faceBtn = wantFace ? makeBtn('🙂 Face Unlock', 'Use Face Unlock to unlock Mixy') : null;
-    if (fpBtn) wrap.appendChild(fpBtn);
-    if (faceBtn) wrap.appendChild(faceBtn);
+    wrap.appendChild(fpBtn);
     const forgot = card.querySelector('[data-act="forgotPin"]');
     card.insertBefore(wrap, forgot || null);
     if (!$('#lockLayer').classList.contains('hidden')) {
-      const auto = fpBtn || faceBtn;
-      if (auto) setTimeout(() => auto.click(), 350);
+      setTimeout(() => fpBtn.click(), 350);
     }
   });
 };
-
 // Notify when an AI reply finishes while app is in background
 const _origGenerate = generate;
 generate = async function(c) {
